@@ -16,6 +16,23 @@ Install `ABS-CBN News` via [Composer](https://getcomposer.org/):
 $ composer require pilipinews/abscbn
 ```
 
+## Basic usage
+
+```php
+use Pilipinews\Website\Abscbn\Crawler;
+use Pilipinews\Website\Abscbn\Scraper;
+
+$crawler = new Crawler();
+$links = $crawler->crawl(); // array of article URLs
+
+$scraper = new Scraper();
+$article = $scraper->scrape($links[0]);
+
+echo $article->getTitle(); // the article title
+echo $article->getBody();  // the article body
+echo $article->getPost();  // title + body, ready to post
+```
+
 ## Changelog
 
 Please see [CHANGELOG][link-changelog] for more recent changes and latest updates.
