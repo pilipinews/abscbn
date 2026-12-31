@@ -6,6 +6,8 @@
 [![Coverage Status][ico-coverage]][link-coverage]
 [![Total Downloads][ico-downloads]][link-downloads]
 
+A crawler and scraper for the [ABS-CBN News](https://www.abs-cbn.com/) website.
+
 ## Installation
 
 Install `ABS-CBN News` via [Composer](https://getcomposer.org/):
