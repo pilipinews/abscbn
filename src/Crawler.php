@@ -2,8 +2,9 @@
 
 namespace Pilipinews\Website\Abscbn;
 
-use Pilipinews\Common\Parser;
 use Pilipinews\Common\AbstractCrawler;
+use Pilipinews\Common\Input;
+use Pilipinews\Common\Parser;
 
 /**
  * @package Pilipinews
@@ -28,29 +29,38 @@ class Crawler extends AbstractCrawler
 
         $data = Parser::fromJson($response);
 
-        $items = array();
+        $input = new Input($data);
 
-        if (isset($data['props']) && is_array($data['props'])
-            && isset($data['props']['pageProps']) && is_array($data['props']['pageProps'])
-            && isset($data['props']['pageProps']['pageInfo']) && is_array($data['props']['pageProps']['pageInfo'])
-            && isset($data['props']['pageProps']['pageInfo']['data']) && is_array($data['props']['pageProps']['pageInfo']['data'])
-            && isset($data['props']['pageProps']['pageInfo']['data']['listItem']) && is_array($data['props']['pageProps']['pageInfo']['data']['listItem']))
+        $props = $input->asData('props');
+
+        $page = $props->asData('pageProps');
+
+        $info = $page->asData('pageInfo');
+
+        $list = $info->asData('data');
+
+        $items = $list->asArray('listItem');
+
+        $urls = array();
+
+        $base = 'https://www.abs-cbn.com/';
+
+        foreach ($items as $item)
         {
-            $items = $data['props']['pageProps']['pageInfo']['data']['listItem'];
+            $slug = $item->asStr('slugline_url');
+
+            if ($slug !== null)
+            {
+                $urls[] = $base . $slug;
+            }
         }
 
-        $callback = function ($item)
-        {
-            if (! is_array($item) || ! isset($item['slugline_url']) || ! is_string($item['slugline_url']))
-            {
-                return null;
-            }
+        $needle = '/news/nation/';
 
-            return 'https://www.abs-cbn.com/' . $item['slugline_url'];
-        };
+        $news = $this->getLinks($urls, $needle);
 
-        $news = $this->filterLinks(array_map($callback, $items), '/news/nation/');
+        $news = array_filter($news);
 
-        return array_reverse(array_filter($news));
+        return array_reverse($news);
     }
 }

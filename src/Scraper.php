@@ -2,10 +2,11 @@
 
 namespace Pilipinews\Website\Abscbn;
 
+use Pilipinews\Common\AbstractScraper;
 use Pilipinews\Common\Article;
+use Pilipinews\Common\Input;
 use Pilipinews\Common\Parser;
 use Pilipinews\Common\ScraperInterface;
-use Pilipinews\Common\AbstractScraper;
 
 /**
  * @package Pilipinews
@@ -36,11 +37,23 @@ class Scraper extends AbstractScraper implements ScraperInterface
     {
         $response = $this->request($link);
 
-        $article = $this->article(Parser::fromJson($response));
+        $json = Parser::fromJson($response);
 
-        $title = isset($article['headline']) && is_string($article['headline']) ? $article['headline'] : '';
+        $article = $this->article($json);
 
-        $body = isset($article['body_html']) && is_string($article['body_html']) ? $article['body_html'] : '';
+        $title = $article->asStr('headline');
+
+        if ($title === null)
+        {
+            $title = '';
+        }
+
+        $body = $article->asStr('body_html');
+
+        if ($body === null)
+        {
+            $body = '';
+        }
 
         if ($body === '')
         {
@@ -58,7 +71,9 @@ class Scraper extends AbstractScraper implements ScraperInterface
 
         $body = $this->video($body);
 
-        $html = $this->html(Parser::newDom($body), $this->texts);
+        $dom = Parser::newDom($body);
+
+        $html = $this->toText($dom, $this->texts);
 
         $html = htmlspecialchars_decode($html);
 
@@ -70,42 +85,45 @@ class Scraper extends AbstractScraper implements ScraperInterface
      *
      * @param array<int|string, mixed> $data
      *
-     * @return array<int|string, mixed>
+     * @return \Pilipinews\Common\Input
      */
     protected function article($data)
     {
+        $input = new Input($data);
+
+        $props = $input->asData('props');
+
+        $page = $props->asData('pageProps');
+
+        $columns = $page->asArray('dataStr');
+
         $modules = array();
 
-        if (isset($data['props']) && is_array($data['props'])
-            && isset($data['props']['pageProps']) && is_array($data['props']['pageProps'])
-            && isset($data['props']['pageProps']['dataStr']) && is_array($data['props']['pageProps']['dataStr']))
+        foreach ($columns as $column)
         {
-            foreach ($data['props']['pageProps']['dataStr'] as $column)
-            {
-                if (! is_array($column) || ! isset($column['columns']) || ! is_array($column['columns']))
-                {
-                    continue;
-                }
+            $items = $column->asArray('columns');
 
-                foreach ($column['columns'] as $item)
-                {
-                    if (is_array($item) && isset($item['modules']) && is_array($item['modules']))
-                    {
-                        $modules = array_merge($modules, $item['modules']);
-                    }
-                }
+            foreach ($items as $item)
+            {
+                $part = $item->asArray('modules');
+
+                $modules = array_merge($modules, $part);
             }
         }
 
         foreach ($modules as $module)
         {
-            if (is_array($module) && isset($module['name'], $module['article']) && $module['name'] === 'articleContentOd')
+            $name = $module->asStr('name');
+
+            if ($name !== 'articleContentOd')
             {
-                return is_array($module['article']) ? $module['article'] : array();
+                continue;
             }
+
+            return $module->asData('article');
         }
 
-        return array();
+        return new Input;
     }
 
     /**
@@ -129,7 +147,10 @@ class Scraper extends AbstractScraper implements ScraperInterface
 
             $caption = trim(strip_tags($cap));
 
-            $caption !== '' && $photo .= ' - ' . $caption;
+            if ($caption !== '')
+            {
+                $photo .= ' - ' . $caption;
+            }
 
             return '<p>' . $photo . '</p>';
         };
@@ -145,32 +166,33 @@ class Scraper extends AbstractScraper implements ScraperInterface
     /**
      * Prepends the lead photo of the specified article to its body.
      *
-     * @param array<int|string, mixed> $article
+     * @param \Pilipinews\Common\Input $article
      * @param string                   $body
      *
      * @return string
      */
     protected function photo($article, $body)
     {
-        $href = '';
-        $caption = '';
+        $assoc = $article->asData('associations');
 
-        if (isset($article['associations']) && is_array($article['associations'])
-            && isset($article['associations']['Thumbnail']) && is_array($article['associations']['Thumbnail']))
+        $thumb = $assoc->asData('Thumbnail');
+
+        $rend = $thumb->asData('renditions');
+
+        $orig = $rend->asData('original');
+
+        $href = $orig->asStr('href');
+
+        $caption = $thumb->asStr('body_text');
+
+        if ($href === null)
         {
-            $thumbnail = $article['associations']['Thumbnail'];
+            $href = '';
+        }
 
-            if (isset($thumbnail['renditions']) && is_array($thumbnail['renditions'])
-                && isset($thumbnail['renditions']['original']) && is_array($thumbnail['renditions']['original'])
-                && isset($thumbnail['renditions']['original']['href']) && is_string($thumbnail['renditions']['original']['href']))
-            {
-                $href = $thumbnail['renditions']['original']['href'];
-            }
-
-            if (isset($thumbnail['body_text']) && is_string($thumbnail['body_text']))
-            {
-                $caption = $thumbnail['body_text'];
-            }
+        if ($caption === null)
+        {
+            $caption = '';
         }
 
         if ($href === '')
@@ -178,14 +200,19 @@ class Scraper extends AbstractScraper implements ScraperInterface
             return $body;
         }
 
-        if (strpos(strtoupper($caption), 'THUMBNAIL') === 0)
+        $upper = strtoupper($caption);
+
+        if (strpos($upper, 'THUMBNAIL') === 0)
         {
             $caption = '';
         }
 
         $photo = 'PHOTO: ' . $href;
 
-        $caption !== '' && $photo .= ' - ' . $caption;
+        if ($caption !== '')
+        {
+            $photo .= ' - ' . $caption;
+        }
 
         return '<p>' . $photo . '</p>' . $body;
     }
@@ -206,15 +233,21 @@ class Scraper extends AbstractScraper implements ScraperInterface
             /** @var string $subject */
             $subject = $match[0];
 
-            if (preg_match('/data-tweet-id="(\d+)"/', $subject, $found))
+            $pattern = '/data-tweet-id="(\d+)"/';
+
+            if (preg_match($pattern, $subject, $found))
             {
                 $id = $found[1];
             }
 
-            return '<p>TWEET: https://twitter.com/i/status/' . $id . '</p>';
+            $link = 'https://twitter.com/i/status/';
+
+            return '<p>TWEET: ' . $link . $id . '</p>';
         };
 
-        $result = preg_replace_callback('/<div class="twitter-tweet[^"]*".*?<\/div>/s', $callback, $body);
+        $regex = '/<div class="twitter-tweet[^"]*".*?<\/div>/s';
+
+        $result = preg_replace_callback($regex, $callback, $body);
 
         /** @var string $result */
         return $result;
@@ -237,7 +270,9 @@ class Scraper extends AbstractScraper implements ScraperInterface
             return '<p>VIDEO: ' . $src . '</p>';
         };
 
-        $result = preg_replace_callback('/<iframe[^>]*src="([^"]+)"[^>]*><\/iframe>/s', $callback, $body);
+        $regex = '/<iframe[^>]*src="([^"]+)"[^>]*><\/iframe>/s';
+
+        $result = preg_replace_callback($regex, $callback, $body);
 
         /** @var string $result */
         return $result;
