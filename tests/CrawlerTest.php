@@ -27,8 +27,6 @@ class CrawlerTest extends Testcase
     }
 
     /**
-     * Tests CrawlerInterface::crawl.
-     *
      * @return void
      */
     public function test_passed_if_links_are_crawled()

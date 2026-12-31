@@ -27,8 +27,6 @@ class ScraperTest extends Testcase
     }
 
     /**
-     * Tests ScraperInterface::scrape without an article module.
-     *
      * @return void
      */
     public function test_failed_if_article_module_is_missing()
@@ -41,8 +39,6 @@ class ScraperTest extends Testcase
     }
 
     /**
-     * Tests ScraperInterface::scrape without associations.
-     *
      * @return void
      */
     public function test_passed_if_article_has_no_associations()
@@ -55,8 +51,6 @@ class ScraperTest extends Testcase
     }
 
     /**
-     * Tests ScraperInterface::scrape with media content.
-     *
      * @return void
      */
     public function test_passed_if_article_is_scraped()
@@ -75,8 +69,6 @@ class ScraperTest extends Testcase
     }
 
     /**
-     * Tests ScraperInterface::scrape with a captioned lead photo.
-     *
      * @return void
      */
     public function test_passed_if_caption_is_prepended()
@@ -89,8 +81,6 @@ class ScraperTest extends Testcase
     }
 
     /**
-     * Tests ScraperInterface::scrape with a thumbnail lead photo.
-     *
      * @return void
      */
     public function test_passed_if_thumbnail_is_prepended()
