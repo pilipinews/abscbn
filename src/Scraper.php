@@ -42,6 +42,11 @@ class Scraper extends AbstractScraper implements ScraperInterface
 
         $body = isset($article['body_html']) && is_string($article['body_html']) ? $article['body_html'] : '';
 
+        if ($body === '')
+        {
+            return new Article($title, '', $link);
+        }
+
         if (strpos($body, '<img') === false)
         {
             $body = $this->photo($article, $body);
