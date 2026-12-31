@@ -3,23 +3,17 @@
 namespace Pilipinews\Website\Abscbn;
 
 use Pilipinews\Common\Article;
-use Pilipinews\Common\Crawler as DomCrawler;
-use Pilipinews\Common\Interfaces\ScraperInterface;
-use Pilipinews\Common\Scraper as AbstractScraper;
+use Pilipinews\Common\Parser;
+use Pilipinews\Common\ScraperInterface;
+use Pilipinews\Common\AbstractScraper;
 
 /**
- * ABS-CBN News Scraper
- *
  * @package Pilipinews
- * @author  Rougin Gutib <rougingutib@gmail.com>
+ *
+ * @author Rougin Gutib <rougingutib@gmail.com>
  */
 class Scraper extends AbstractScraper implements ScraperInterface
 {
-    /**
-     * @var string[]
-     */
-    protected $removables = array('.patrolbox', '.op-related-articles', 'script', '.iwantbar');
-
     /**
      * @var string[]
      */
@@ -34,32 +28,32 @@ class Scraper extends AbstractScraper implements ScraperInterface
     /**
      * Returns the contents of an article.
      *
-     * @param  string $link
+     * @param string $link
+     *
      * @return \Pilipinews\Common\Article
      */
     public function scrape($link)
     {
-        $this->prepare(mb_strtolower($link));
+        $response = $this->request($link);
 
-        $title = $this->title('h1.news-title');
+        $article = $this->article(Parser::fromJson($response));
 
-        $this->remove((array) $this->removables);
+        $title = isset($article['headline']) && is_string($article['headline']) ? $article['headline'] : '';
 
-        $body = $this->body('.article-content');
+        $body = isset($article['body_html']) && is_string($article['body_html']) ? $article['body_html'] : '';
 
-        $body = $this->album($body);
-
-        $body = $this->embedly($body);
+        if (strpos($body, '<img') === false)
+        {
+            $body = $this->photo($article, $body);
+        }
 
         $body = $this->image($body);
 
-        $body = $this->tweet($body);
+        $body = $this->tweets($body);
 
         $body = $this->video($body);
 
-        $body = $this->post($body);
-
-        $html = $this->html($body, $this->texts);
+        $html = $this->html(Parser::newDom($body), $this->texts);
 
         $html = htmlspecialchars_decode($html);
 
@@ -67,127 +61,180 @@ class Scraper extends AbstractScraper implements ScraperInterface
     }
 
     /**
-     * Converts an album element into a readable string.
+     * Returns the article data from the specified response.
      *
-     * @param  \Symfony\Component\DomCrawler\Crawler $crawler
-     * @return \Symfony\Component\DomCrawler\Crawler
+     * @param array<int|string, mixed> $data
+     *
+     * @return array<int|string, mixed>
      */
-    protected function album(DomCrawler $crawler)
+    protected function article($data)
     {
-        $callback = function (DomCrawler $crawler, $html)
+        $modules = array();
+
+        if (isset($data['props']) && is_array($data['props'])
+            && isset($data['props']['pageProps']) && is_array($data['props']['pageProps'])
+            && isset($data['props']['pageProps']['dataStr']) && is_array($data['props']['pageProps']['dataStr']))
         {
-            $results = array();
-
-            $pattern = '.slider-for > div > img';
-
-            $items = $crawler->filter($pattern);
-
-            $pattern = '.slider-desc > .item-desc > p';
-
-            $texts = $crawler->filter($pattern);
-
-            for ($i = 0; $i < $items->count(); $i++)
+            foreach ($data['props']['pageProps']['dataStr'] as $column)
             {
-                $link = 'PHOTO: ' . $items->eq($i)->attr('src');
-
-                $text = '';
-
-                if ($texts->count() !== 1)
+                if (! is_array($column) || ! isset($column['columns']) || ! is_array($column['columns']))
                 {
-                    $text = $texts->eq($i)->text();
+                    continue;
                 }
 
-                $result = '<p>' . $link . ' - ' . $text . '</p>';
-
-                $results[] = str_replace(' - </', '</', $result);
+                foreach ($column['columns'] as $item)
+                {
+                    if (is_array($item) && isset($item['modules']) && is_array($item['modules']))
+                    {
+                        $modules = array_merge($modules, $item['modules']);
+                    }
+                }
             }
+        }
 
-            return implode("\n\n", (array) $results);
-        };
-
-        return $this->replace($crawler, '.media-content', $callback);
-    }
-
-    /**
-     * Converts an embedly elements into a readable string.
-     *
-     * @param  \Symfony\Component\DomCrawler\Crawler $crawler
-     * @return \Symfony\Component\DomCrawler\Crawler
-     */
-    protected function embedly(DomCrawler $crawler)
-    {
-        $callback = function (DomCrawler $crawler)
+        foreach ($modules as $module)
         {
-            $item = $crawler->filter('a')->first();
-
-            return 'EMBED: ' . $item->attr('href');
-        };
-
-        return $this->replace($crawler, '.embedly-card', $callback);
-    }
-
-    /**
-     * Converts image elements into a readable string.
-     *
-     * @param  \Symfony\Component\DomCrawler\Crawler $crawler
-     * @return \Symfony\Component\DomCrawler\Crawler
-     */
-    protected function image(DomCrawler $crawler)
-    {
-        $callback = function (DomCrawler $crawler, $html)
-        {
-            $image = 'PHOTO: ' . $crawler->filter('img')->attr('src');
-
-            $image = str_replace('?ext=.jpg', '', (string) $image);
-
-            $text = '<p>' . $image . ' - ' . $crawler->text() . '</p>';
-
-            if (strpos($html, '<em>') !== false)
+            if (is_array($module) && isset($module['name'], $module['article']) && $module['name'] === 'articleContentOd')
             {
-                $em = $crawler->filter('em')->first()->text();
+                return is_array($module['article']) ? $module['article'] : array();
+            }
+        }
 
-                $text = str_replace($em, '(' . $em . ')', $text);
+        return array();
+    }
+
+    /**
+     * Converts embedded images into a readable string.
+     *
+     * @param string $body
+     *
+     * @return string
+     */
+    protected function image($body)
+    {
+        $callback = function (array $match)
+        {
+            /** @var string $src */
+            $src = $match[1];
+
+            /** @var string $cap */
+            $cap = $match[2];
+
+            $photo = 'PHOTO: ' . $src;
+
+            $caption = trim(strip_tags($cap));
+
+            $caption !== '' && $photo .= ' - ' . $caption;
+
+            return '<p>' . $photo . '</p>';
+        };
+
+        $regex = '/<span class="fr-img-caption[^"]*"[^>]*>.*?<img[^>]*src="([^"]+)"[^>]*>(.*?)<\/span>\s*<\/span>\s*<\/span>/s';
+
+        $result = preg_replace_callback($regex, $callback, $body);
+
+        /** @var string $result */
+        return $result;
+    }
+
+    /**
+     * Prepends the lead photo of the specified article to its body.
+     *
+     * @param array<int|string, mixed> $article
+     * @param string                   $body
+     *
+     * @return string
+     */
+    protected function photo($article, $body)
+    {
+        $href = '';
+        $caption = '';
+
+        if (isset($article['associations']) && is_array($article['associations'])
+            && isset($article['associations']['Thumbnail']) && is_array($article['associations']['Thumbnail']))
+        {
+            $thumbnail = $article['associations']['Thumbnail'];
+
+            if (isset($thumbnail['renditions']) && is_array($thumbnail['renditions'])
+                && isset($thumbnail['renditions']['original']) && is_array($thumbnail['renditions']['original'])
+                && isset($thumbnail['renditions']['original']['href']) && is_string($thumbnail['renditions']['original']['href']))
+            {
+                $href = $thumbnail['renditions']['original']['href'];
             }
 
-            return str_replace(' -   </', '</', (string) $text);
-        };
+            if (isset($thumbnail['body_text']) && is_string($thumbnail['body_text']))
+            {
+                $caption = $thumbnail['body_text'];
+            }
+        }
 
-        return $this->replace($crawler, '.embed-wrap', $callback);
+        if ($href === '')
+        {
+            return $body;
+        }
+
+        if (strpos(strtoupper($caption), 'THUMBNAIL') === 0)
+        {
+            $caption = '';
+        }
+
+        $photo = 'PHOTO: ' . $href;
+
+        $caption !== '' && $photo .= ' - ' . $caption;
+
+        return '<p>' . $photo . '</p>' . $body;
     }
 
     /**
-     * Converts post elements into a readable string.
+     * Converts embedded tweets into a readable string.
      *
-     * @param  \Symfony\Component\DomCrawler\Crawler $crawler
-     * @return \Symfony\Component\DomCrawler\Crawler
+     * @param string $body
+     *
+     * @return string
      */
-    protected function post(DomCrawler $crawler)
+    protected function tweets($body)
     {
-        $callback = function (DomCrawler $node, $html)
+        $callback = function (array $match)
         {
-            return '<p>POST: ' . $node->attr('data-href') . '</p>';
+            $id = '';
+
+            /** @var string $subject */
+            $subject = $match[0];
+
+            if (preg_match('/data-tweet-id="(\d+)"/', $subject, $found))
+            {
+                $id = $found[1];
+            }
+
+            return '<p>TWEET: https://twitter.com/i/status/' . $id . '</p>';
         };
 
-        return $this->replace($crawler, '.fb-post', $callback);
+        $result = preg_replace_callback('/<div class="twitter-tweet[^"]*".*?<\/div>/s', $callback, $body);
+
+        /** @var string $result */
+        return $result;
     }
 
     /**
-     * Converts video elements into a readable string.
+     * Converts embedded videos into a readable string.
      *
-     * @param  \Symfony\Component\DomCrawler\Crawler $crawler
-     * @return \Symfony\Component\DomCrawler\Crawler
+     * @param string $body
+     *
+     * @return string
      */
-    protected function video(DomCrawler $crawler)
+    protected function video($body)
     {
-        $callback = function (DomCrawler $crawler)
+        $callback = function (array $match)
         {
-            $element = $crawler->filter('iframe');
+            /** @var string $src */
+            $src = $match[1];
 
-            $link = $element->attr('src');
-
-            return '<p>VIDEO: ' . $link . '</p>';
+            return '<p>VIDEO: ' . $src . '</p>';
         };
 
-        return $this->replace($crawler, '.op-interactive', $callback);
+        $result = preg_replace_callback('/<iframe[^>]*src="([^"]+)"[^>]*><\/iframe>/s', $callback, $body);
+
+        /** @var string $result */
+        return $result;
     }
 }

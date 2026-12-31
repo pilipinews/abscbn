@@ -2,22 +2,20 @@
 
 namespace Pilipinews\Website\Abscbn;
 
-use Pilipinews\Common\Client;
-use Pilipinews\Common\Crawler as DomCrawler;
-use Pilipinews\Common\Interfaces\CrawlerInterface;
+use Pilipinews\Common\Parser;
+use Pilipinews\Common\AbstractCrawler;
 
 /**
- * ABS-CBN News Crawler
- *
  * @package Pilipinews
- * @author  Rougin Gutib <rougingutib@gmail.com>
+ *
+ * @author Rougin Gutib <rougingutib@gmail.com>
  */
-class Crawler implements CrawlerInterface
+class Crawler extends AbstractCrawler
 {
     /**
      * @var string
      */
-    protected $link = 'https://news.abs-cbn.com/news';
+    protected $link = 'https://www.abs-cbn.com/news/nation';
 
     /**
      * Returns an array of articles to scrape.
@@ -26,43 +24,33 @@ class Crawler implements CrawlerInterface
      */
     public function crawl()
     {
-        $response = Client::request($this->link);
+        $response = $this->request($this->link);
 
-        $callback = function (DomCrawler $node)
+        $data = Parser::fromJson($response);
+
+        $items = array();
+
+        if (isset($data['props']) && is_array($data['props'])
+            && isset($data['props']['pageProps']) && is_array($data['props']['pageProps'])
+            && isset($data['props']['pageProps']['pageInfo']) && is_array($data['props']['pageProps']['pageInfo'])
+            && isset($data['props']['pageProps']['pageInfo']['data']) && is_array($data['props']['pageProps']['pageInfo']['data'])
+            && isset($data['props']['pageProps']['pageInfo']['data']['listItem']) && is_array($data['props']['pageProps']['pageInfo']['data']['listItem']))
         {
-            $url = 'https://news.abs-cbn.com';
+            $items = $data['props']['pageProps']['pageInfo']['data']['listItem'];
+        }
 
-            return $url . $node->attr('href');
+        $callback = function ($item)
+        {
+            if (! is_array($item) || ! isset($item['slugline_url']) || ! is_string($item['slugline_url']))
+            {
+                return null;
+            }
+
+            return 'https://www.abs-cbn.com/' . $item['slugline_url'];
         };
 
-        $crawler = new DomCrawler((string) $response);
+        $news = $this->filterLinks(array_map($callback, $items), '/news/nation/');
 
-        $news = $crawler->filter('#latest-news li > p > a');
-
-        $news = $this->verify($news->each($callback));
-
-        return array_reverse(array_filter((array) $news));
-    }
-
-    /**
-     * Returns the allowed article URLs to scrape.
-     *
-     * @param  string[] $items
-     * @return string[]
-     */
-    protected function verify($items)
-    {
-        $callback = function ($link)
-        {
-            $news = strpos($link, '.com/news/') !== false;
-
-            $media = strpos($link, 'news/multimedia') === false;
-
-            return $news && $media === true ? $link : null;
-        };
-
-        $items = array_map($callback, (array) $items);
-
-        return array_values(array_filter($items));
+        return array_reverse(array_filter($news));
     }
 }
