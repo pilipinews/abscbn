@@ -2,25 +2,44 @@
 
 namespace Pilipinews\Website\Abscbn;
 
+use Pilipinews\Website\Abscbn\Fixture\Crawler;
+
 /**
- * Crawler Test
- *
  * @package Pilipinews
- * @author  Rougin Gutib <rougingutib@gmail.com>
+ *
+ * @author Rougin Gutib <rougingutib@gmail.com>
  */
-class CrawlerTest extends \PHPUnit_Framework_TestCase
+class CrawlerTest extends Testcase
 {
+    /**
+     * @var \Pilipinews\Website\Abscbn\Fixture\Crawler
+     */
+    protected $self;
+
+    /**
+     * Initializes the crawler instance.
+     *
+     * @return void
+     */
+    protected function doSetUp()
+    {
+        $this->self = new Crawler;
+    }
+
     /**
      * Tests CrawlerInterface::crawl.
      *
      * @return void
      */
-    public function testCrawlMethod()
+    public function test_passed_if_links_are_crawled()
     {
-        $crawler = new Crawler;
+        $expect = array(
+            'https://www.abs-cbn.com/news/nation/3',
+            'https://www.abs-cbn.com/news/nation/1',
+        );
 
-        $items = $crawler->crawl();
+        $actual = $this->self->crawl();
 
-        $this->assertTrue(true);
+        $this->assertEquals($expect, $actual);
     }
 }

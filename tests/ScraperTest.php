@@ -2,96 +2,105 @@
 
 namespace Pilipinews\Website\Abscbn;
 
+use Pilipinews\Website\Abscbn\Fixture\Scraper;
+
 /**
- * Scraper Test
- *
  * @package Pilipinews
- * @author  Rougin Gutib <rougingutib@gmail.com>
+ *
+ * @author Rougin Gutib <rougingutib@gmail.com>
  */
-class ScraperTest extends \PHPUnit_Framework_TestCase
+class ScraperTest extends Testcase
 {
     /**
-     * @var string
+     * @var \Pilipinews\Website\Abscbn\Fixture\Scraper
      */
-    protected $link = 'https://news.abs-cbn.com/news/';
+    protected $self;
 
     /**
-     * @var \Pilipinews\Common\Interfaces\ScraperInterface
-     */
-    protected $scraper;
-
-    /**
-     * Sets up the scraper instance.
+     * Initializes the scraper instance.
      *
      * @return void
      */
-    public function setUp()
+    protected function doSetUp()
     {
-        $this->scraper = new Scraper;
+        $this->self = new Scraper;
     }
 
     /**
-     * Returns an array of content with their URLs.
+     * Tests ScraperInterface::scrape without an article module.
      *
-     * @return string[][]
+     * @return void
      */
-    public function items()
+    public function test_failed_if_article_module_is_missing()
     {
-        list($items, $regex) = array(array(), "/[\r\n]+/");
+        $expect = "\n\n";
 
-        $files = (array) glob(__DIR__ . '/Articles/*.txt');
+        $actual = $this->self->scrape('https://www.abs-cbn.com/news/nation/fallthrough')->getPost();
 
-        foreach ((array) $files as $file)
-        {
-            $text = file_get_contents((string) $file);
-
-            $url = $this->link((string) $file);
-
-            $expected = preg_replace($regex, "\n", $text);
-
-            $items[] = array($expected, (string) $url);
-        }
-
-        return (array) $items;
+        $this->assertEquals($expect, $actual);
     }
 
     /**
-     * Tests ScraperInterface::scrape.
+     * Tests ScraperInterface::scrape without associations.
      *
-     * @dataProvider items
-     * @param        string $expected
-     * @param        string $url
-     * @return       void
+     * @return void
      */
-    public function testScrapeMethod($expected, $url)
+    public function test_passed_if_article_has_no_associations()
     {
-        $article = $this->scraper->scrape((string) $url);
+        $actual = $this->self->scrape('https://www.abs-cbn.com/news/nation/no-assoc')->getPost();
 
-        $post = (string) $article->post();
+        $this->assertTrue(strpos($actual, 'NO ASSOC TITLE') !== false);
 
-        $result = preg_replace("/[\r\n]+/", "\n", $post);
-
-        $this->assertEquals($expected, (string) $result);
+        $this->assertTrue(strpos($actual, 'Body without image.') !== false);
     }
 
     /**
-     * Converts the filename into a valid URL.
+     * Tests ScraperInterface::scrape with media content.
      *
-     * @param  string $filename
-     * @return string
+     * @return void
      */
-    protected function link($filename)
+    public function test_passed_if_article_is_scraped()
     {
-        $name = basename($filename);
+        $actual = $this->self->scrape('https://www.abs-cbn.com/news/nation/image')->getPost();
 
-        $name = str_replace('.txt', '', $name);
+        $this->assertTrue(strpos($actual, 'HELLO WORLD') !== false);
 
-        $date = substr($name, 0, 8);
+        $this->assertTrue(strpos($actual, 'PHOTO: https://x/a.jpg - A caption') !== false);
 
-        $new = date('m/d/y/', strtotime($date));
+        $this->assertTrue(strpos($actual, 'TWEET: https://twitter.com/i/status/123') !== false);
 
-        $url = str_replace($date . '-', $new, $name);
+        $this->assertTrue(strpos($actual, 'VIDEO: https://youtube.com/embed/v') !== false);
 
-        return $this->link . $url;
+        $this->assertTrue(strpos($actual, 'Lorem ipsum.') !== false);
+    }
+
+    /**
+     * Tests ScraperInterface::scrape with a captioned lead photo.
+     *
+     * @return void
+     */
+    public function test_passed_if_caption_is_prepended()
+    {
+        $actual = $this->self->scrape('https://www.abs-cbn.com/news/nation/photo-caption')->getPost();
+
+        $this->assertTrue(strpos($actual, 'CAPTION TITLE') !== false);
+
+        $this->assertTrue(strpos($actual, 'PHOTO: https://x/thumb2.jpg - Normal caption') !== false);
+    }
+
+    /**
+     * Tests ScraperInterface::scrape with a thumbnail lead photo.
+     *
+     * @return void
+     */
+    public function test_passed_if_thumbnail_is_prepended()
+    {
+        $actual = $this->self->scrape('https://www.abs-cbn.com/news/nation/photo-thumbnail')->getPost();
+
+        $this->assertTrue(strpos($actual, 'PHOTO TITLE') !== false);
+
+        $this->assertTrue(strpos($actual, 'PHOTO: https://x/thumb.jpg') !== false);
+
+        $this->assertTrue(strpos($actual, 'THUMBNAIL caption') === false);
     }
 }
