@@ -2,9 +2,8 @@
 
 [![Latest Version on Packagist][ico-version]][link-packagist]
 [![Software License][ico-license]][link-license]
-[![Build Status][ico-travis]][link-travis]
-[![Coverage Status][ico-scrutinizer]][link-scrutinizer]
-[![Quality Score][ico-code-quality]][link-code-quality]
+[![Build Status][ico-build]][link-build]
+[![Coverage Status][ico-coverage]][link-coverage]
 [![Total Downloads][ico-downloads]][link-downloads]
 
 ## Installation
@@ -17,34 +16,26 @@ $ composer require pilipinews/abscbn
 
 ## Changelog
 
-Please see [CHANGELOG][link-changelog] for more information what has changed recently.
+Please see [CHANGELOG][link-changelog] for more recent changes and latest updates.
 
-## Testing
+## Contributing
 
-``` bash
-$ composer test
-```
-
-## Credits
-
-- [All contributors][link-contributors]
+See [CONTRIBUTING][link-contributing] on how to contribute to the project.
 
 ## License
 
 The MIT License (MIT). Please see [LICENSE][link-license] for more information.
 
-[ico-code-quality]: https://img.shields.io/scrutinizer/g/pilipinews/abscbn.svg?style=flat-square
+[ico-build]: https://img.shields.io/github/actions/workflow/status/pilipinews/abscbn/build.yml?style=flat-square
+[ico-coverage]: https://img.shields.io/codecov/c/github/pilipinews/abscbn?style=flat-square
 [ico-downloads]: https://img.shields.io/packagist/dt/pilipinews/abscbn.svg?style=flat-square
 [ico-license]: https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square
-[ico-scrutinizer]: https://img.shields.io/scrutinizer/coverage/g/pilipinews/abscbn.svg?style=flat-square
-[ico-travis]: https://img.shields.io/travis/pilipinews/abscbn/master.svg?style=flat-square
 [ico-version]: https://img.shields.io/packagist/v/pilipinews/abscbn.svg?style=flat-square
 
+[link-build]: https://github.com/pilipinews/abscbn/actions
 [link-changelog]: https://github.com/pilipinews/abscbn/blob/master/CHANGELOG.md
-[link-code-quality]: https://scrutinizer-ci.com/g/pilipinews/abscbn
-[link-contributors]: https://github.com/pilipinews/abscbn/contributors
+[link-contributing]: https://github.com/pilipinews/abscbn/blob/master/CONTRIBUTING.md
+[link-coverage]: https://app.codecov.io/gh/pilipinews/abscbn
 [link-downloads]: https://packagist.org/packages/pilipinews/abscbn
 [link-license]: https://github.com/pilipinews/abscbn/blob/master/LICENSE.md
 [link-packagist]: https://packagist.org/packages/pilipinews/abscbn
-[link-scrutinizer]: https://scrutinizer-ci.com/g/pilipinews/abscbn/code-structure
-[link-travis]: https://travis-ci.org/pilipinews/abscbn
